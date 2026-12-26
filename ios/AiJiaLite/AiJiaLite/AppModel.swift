@@ -134,7 +134,7 @@ final class AppModel {
     }
 
     /// 验证码：验证码为空时发送短信，否则用验证码登录。
-    /// 两个接口的 phoneNumber 字段均为 AES 加密后的大写十六进制串（原版 aesHex）。
+    /// 两个接口的 phoneNumber 字段均为 AES/ECB/PKCS5Padding(密钥 CMCCHY1343CLKEBZ) 加密后的大写十六进制串。
     func smsAction(phone rawPhone: String, code rawCode: String, completion: ((Bool) -> Void)? = nil) {
         let p = rawPhone.trimmingCharacters(in: .whitespacesAndNewlines)
         let code = rawCode.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -163,7 +163,11 @@ final class AppModel {
                     self.toast("验证码请求异常: \(e.localizedDescription)")
                 case .success(let r):
                     let j = AijiaAPI.json(r.body)
-                    self.toast("验证码请求: \(j.str("code")) \(j.str("message"))")
+                    if j.str("code") == "1000000" {
+                        self.toast("验证码已发送，请查收短信")
+                    } else {
+                        self.toast("验证码发送失败: \(j.str("message")) (\(j.str("code")))")
+                    }
                 }
                 self.main { completion?(false) }
             }

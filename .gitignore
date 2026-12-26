@@ -21,3 +21,7 @@ AiJiaLite-iOS.zip
 .gh_pw.tmp
 .git-cred.tmp
 .git-cred.err
+
+# 官方 APK 分析临时目录（体积大，不提交）
+official_apk/
+cookies_tmp.db

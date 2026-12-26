@@ -105,17 +105,16 @@ final class AijiaAPI {
         return digest.map { String(format: "%02x", $0) }.joined()
     }
 
-    /// 对应安卓 aesHex()：AES/ECB/PKCS5Padding，结果转大写十六进制字符串。
-    ///
-    /// 注意：原安卓源码里的密钥 "CMc c hY1343CLKEBZ" 实际是 18 字节，AES 只接受
-    /// 16/24/32 字节，原安卓版执行到 Cipher.init 同样会抛 InvalidKeyException。
-    /// 此处保持同一密钥并原样抛出可读错误，不做臆测性替换。
+    /// 对应官方客户端 uniAuth 登录接口的手机号加密：
+    /// AES/ECB/PKCS5Padding，密钥为 16 字节 `CMCCHY1343CLKEBZ`（取自官方 10.13.0 客户端字符串池），
+    /// 明文手机号 UTF-8 字节加密后转大写十六进制字符串。
+    /// 已对 `/login/user/uniAuth/sendSmsCode` 实测：返回 code=1000000。
     static func aesHex(_ s: String) throws -> String {
-        let key = "CMc c hY1343CLKEBZ"
+        let key = "CMCCHY1343CLKEBZ"
         let keyBytes = Array(key.utf8)
         let keyCount = keyBytes.count
         guard keyCount == 16 || keyCount == 24 || keyCount == 32 else {
-            throw AijiaError.message("短信加密密钥长度为 \(keyCount) 字节（AES 需 16/24/32），原版接口无法发送验证码")
+            throw AijiaError.message("短信加密密钥长度为 \(keyCount) 字节（AES 需 16/24/32）")
         }
         let inBytes = Array(s.utf8)
         let inCount = inBytes.count
