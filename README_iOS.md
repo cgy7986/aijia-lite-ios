@@ -21,12 +21,13 @@
 
 > **短信验证码登录修复（1.2.1）**：安卓原版 `aesHex()` 的密钥写成 `"CMc c hY1343CLKEBZ"`（18 字节、含 2 个空格、大小写混杂），不是合法 AES 密钥，导致原版与首版 iOS 都无法发送验证码。经对官方 10.13.0 客户端字符串池核对，真实密钥为 16 字节大写 **`CMCCHY1343CLKEBZ`**；`AES/ECB/PKCS5Padding` + 大写 hex 对 `/login/user/uniAuth/sendSmsCode` 实测返回 `code=1000000`（成功）。iOS 版已改用该密钥，`sendSmsCode` 与 `smsCodeLogin` 共用同一 `phoneNumber` 密文格式。
 
-## 功能范围（与安卓原版对齐，并在 1.2.2 扩展）
+## 功能范围（与安卓原版对齐，并在 1.2.3 扩展）
 
 - 账号登录：密码登录（`sha1("fetion.com.cn:" + pwd)` + `md5(pwd)`）、短信验证码登录
 - 设备列表：在线 / 离线状态、刷新、退出登录；新增「全部设备 / 仅插座·开关」筛选，便于在账号下快速找到插座与开关
 - 开关控制：支持更多型号的插座 / 开关参数命名，包括 `outletStatus`、`powerSwitch`、`powerStatus`、`switchStatus`、`switch*`、`relay0..7`、`pwr1/pwr2`、`outlet*`、`onoff*`、`plug*`、`socket*`、值为 `0/1` 的开关量；多路开关自动编号为「开关 1 / 开关 2…」
-- 保护与设置项：`overCurrentProtect` 过流保护、`overVoltageProtect` 过压保护、`overLoad*` 过载保护、`overTemp*/overHeat*` 过温保护、`pwCutMemory` 断电记忆（设备端）、`childrenLock/childLock` 童锁、`signalLight/switch_led/energy` 指示灯
+- 设置项：`pwCutMemory` 断电记忆（设备端）、`childrenLock/childLock` 童锁、`signalLight/switch_led/energy` 指示灯
+- **保护类参数（1.2.3 起只读）**：`overVoltageProtect` 过压保护、`overCurrentProtect` 过流保护、`overLoad*` 过载保护、`overTemp*/overHeat*` 过温保护在计量插座固件上只是占位/只读参数（写入后设备立刻回退为关闭，无法真正开启），因此不再生成控制卡片，也不再被当作电压 / 电流读数参与显示；原始数值仍可在「设备信息」弹窗中查看核对
 - 童锁：`child_lock` / `childlock` / `childrenLock`，锁定 / 解锁
 - **实时电压 / 电流 / 功率**：自动识别 `volts`、`voltage*`、`current`、`power`、`watts` 等参数（含 `220.5V`、`0.35A`、`12W` 等带单位写法），详情页「用电统计」卡片显示，每 3 秒静默刷新；无功率字段时用 电压 × 电流 估算
 - **用电量统计与断电记忆**：识别 `powerConsumption`、`electricity*`、`kwh`、`sub_electricity_hour|day|week|month*`（Wh 自动换算 kWh）等累计电量；显示「本次用电」「累计用电」。累计值按设备 ID 保存在本机 `UserDefaults`：设备读数清零 / 回退（断电或插座关闭）时把清零前读数记入历史，重新通电后「累计用电」接着累加；若设备只上报实时功率，则按 3 秒采样做功率积分估算，插座关闭时把本次电量转入累计。App 重启、设备离线重连均不丢失
@@ -53,6 +54,53 @@
 | 删除定时 | `DELETE /espapi/cloud/json/timeTask/{id}` | `AppModel.deleteTimer` |
 
 cron 格式与原版一致：`0 mm HH ? * 1,2,...,7`（周日为 1，周六为 7）；倒计时为 `ss mm HH dd MM ? yyyy` 且 `scheduleType=2`。
+
+## 安卓版（Android 8.0+，与 iOS 同仓库）
+
+安卓版与 iOS 1.2.3 功能、界面一致，纯 Java + Android 平台 API 实现（`android.jar` + `org.json`，零第三方依赖、无 Gradle/AGP），用 `aapt2` + `javac` + `d8` + `zipalign` + `apksigner` 脚本化构建。
+
+| 项目 | 值 |
+|---|---|
+| 包名 | `com.lcs.aijialite`（与官方「移动爱家」不同，可共存） |
+| 应用名 | 爱家Lite |
+| 最低系统 | Android 8.0（API 26），向上兼容更高版本 |
+| targetSdk | 33 |
+| 版本 | 1.2.3（versionCode 6） |
+| 签名 | 自签名 keystore `android/aijialite.p12`（PKCS12，RSA 2048，alias `aijialite`，store/key 密码 `aijialite`） |
+| 产物 | `AiJiaLite-android.apk`（GitHub Actions artifact `AiJiaLite-android-apk`） |
+
+### 功能对照（与 iOS 1.2.3 一致）
+
+- 登录：密码登录 + 短信验证码登录（同一修复后的 AES 密钥 `CMCCHY1343CLKEBZ`）
+- 设备列表：在线 / 离线状态、刷新、退出登录、「全部设备 / 仅插座·开关」筛选，名称两行显示不截断
+- 开关控制：同 iOS 的参数识别规则（`outletStatus`、`powerSwitch`、`switch*`、`relay0..7`、多路自动编号等），控制失败自动回滚按钮状态
+- 用电统计卡片：电压 / 电流 / 功率实时读数 + 本次 / 累计用电；设备计量优先，仅功率时按 3 秒采样积分估算；本机 `SharedPreferences` 持久化断电记忆，App 重启 / 设备离线重连继续累计
+- 保护类参数只读：过压 / 过流 / 过载 / 过温不生成控制卡片，保留在「设备信息」弹窗
+- 定时任务（查看 / 添加 / 启停 / 删除）与倒计时、设备重命名
+- 详情页每 3 秒静默刷新，`onPause` 暂停、`onResume` 恢复；「设备信息」弹窗显示全部原始参数
+
+### 目录结构
+
+```
+android/
+├── ci_build.sh                         # 无 Gradle 构建脚本：aapt2 → javac → d8 → zipalign → apksigner
+├── aijialite.p12                       # 自签名 keystore（仓库公开，仅用于统一签名）
+└── app/src/main/
+    ├── AndroidManifest.xml             # 包名 com.lcs.aijialite，minSdk 26，targetSdk 33
+    ├── res/values/strings.xml          # 应用名「爱家Lite」
+    ├── res/drawable/ic_launcher.png    # 图标（沿用原版）
+    └── java/com/lcs/aijialite/
+        ├── MainActivity.java           # 界面、网络、登录、定时、用电卡片渲染
+        ├── AijiaRules.java             # 参数识别 / 控制项判定 / 排序 / 电气量解析（对齐 iOS AijiaAPI）
+        └── PowerUsage.java             # 用电统计本地持久化与积分估算（对齐 iOS PowerUsageStore）
+```
+
+### 构建与安装
+
+- 云端构建：`.github/workflows/build-apk.yml`（ubuntu-latest + JDK 17，Android SDK 预装），push `android/**` 或手动触发；成功后下载 artifact `AiJiaLite-android-apk` 中的 `AiJiaLite-android.apk`；失败时查看 `build-apk-log` 里的 `build.log`。
+- 本地构建：安装 JDK 17 + Android SDK build-tools（含 `aapt2`、`d8.jar`、`zipalign`、`apksigner.jar`），在 `android/` 下执行 `bash ci_build.sh`，产物 `android/AiJiaLite-android.apk`。
+- 安装：把 APK 传到 Android 8.0 及以上手机，允许「安装未知来源应用」后安装；自签名包不能覆盖官方版，但可与官方版同时安装。
+- 安全提示：keystore 随仓库公开，仅用于让同一套签名的测试包可以相互覆盖升级，不具备保密性；如需正式发布请替换为自己的 keystore。
 
 ## 工程结构
 
@@ -128,14 +176,20 @@ bash ios/AiJiaLite/build_ipa.sh
 5. **电气参数名因设备型号而异**：`volts` / `current` / `power` / `powerConsumption` / `outletStatus` / `powerSwitch` / `overCurrentProtect` / `overVoltageProtect` / `pwCutMemory` 等参数名取自和家亲插座（惠桔 X1S、博联 SP5F-CNA、飞利浦 SPB9010W、P8 排插）实测兼容的第三方插件 [yeah586/hejiaqin](https://github.com/yeah586/hejiaqin)，并做了更宽泛的关键字/单位匹配。若某型号使用完全不同的参数名，详情页「设备信息」弹窗可看到全部原始参数，可据此反馈补充映射。
 6. **用电统计为本地统计**：设备上报累计电量时直接采用设备读数；设备只上报实时功率时按 3 秒采样积分估算（仅在打开设备详情页时累计，离线期间不累计），与电表读数可能存在偏差，仅供个人参考。
 7. 接口来自对官方 App 的抓包与反编译，官方更新后可能失效；仅限个人学习自用，请勿用于商业或非法用途。
+8. **过压 / 过流保护无法真正开启（1.2.3 结论）**：实测该类计量插座（惠桔 X1S 等）固件虽上报 `overVoltageProtect` / `overCurrentProtect` 参数，但对这两个参数的写入会被设备立即回退为关闭（原版 App 与本 App 均如此）；查阅第三方插件 [yeah586/hejiaqin](https://github.com/yeah586/hejiaqin) 源码也仅对博联 `SP5F-CNA` 开放这两个实体（X1S 等型号不含）。因此 1.2.3 起不再把这两个参数作为可切换的控制卡片，也不再将其数值当作电压/电流读数；原始值可在「设备信息」中查看。未从 AndLink 官方文档获得条款级确认，结论基于第三方实现与实测行为。
 
 ## 推送到 GitHub
 
-已推送至个人仓库：https://github.com/cgy7986/aijia-lite-ios （`main` 分支：`ios/`、`.github/`、`README_iOS.md`）。
+已推送至个人仓库：https://github.com/cgy7986/aijia-lite-ios （`main` 分支：`ios/`、`android/`、`.github/`、`README_iOS.md`）。
 
-云端构建已通过（GitHub Actions、macos-15-intel、Xcode 16.4、iPhoneOS 18.5 SDK）。最新 **1.2.2 (build 5)** 产物校验（Commit `b1a0ea0`，对应工作流运行 `51898788588`）：
-`CFBundleIdentifier=com.lcs.aijialite`、`CFBundleDisplayName=爱家Lite`、`CFBundleShortVersionString=1.2.2`、`CFBundleVersion=5`、`MinimumOSVersion=13.0`、Mach-O `LC_BUILD_VERSION minos=13.0.0`、`arm64`；二进制内包含新密钥字符串 `CMCCHY1343CLKEBZ` 与用电统计类 `PowerUsageStore`；IPA 大小 264,990 字节，`SHA256=ab72440db82c61365a393c5923b52ea78db4e6abea5bf29ed6d93dbf844db8d9`。
+云端构建已通过（GitHub Actions、macos-15-intel、Xcode 16.4、iPhoneOS 18.5 SDK）。最新 **1.2.3 (build 6)** 产物校验（Commit `8fd8b08`，对应工作流运行 `51905325950`）：
+`CFBundleIdentifier=com.lcs.aijialite`、`CFBundleDisplayName=爱家Lite`、`CFBundleShortVersionString=1.2.3`、`CFBundleVersion=6`、`MinimumOSVersion=13.0`、Mach-O `LC_BUILD_VERSION minos=13.0.0`、`arm64`；二进制内包含 AES 密钥字符串 `CMCCHY1343CLKEBZ` 与用电统计类 `PowerUsageStore`；IPA 大小 264,686 字节，`SHA256=f51bb785b54b30dde1ba7ea71250a4e3dcf80b98a617e7a289a15278b7564f84`。
 
+安卓版 **1.2.3 (versionCode 6)** 产物校验（Commit `8fd8b08`，工作流 `Build Android APK`，运行 `51905326011`）：
+`package=com.lcs.aijialite`、`application-label=爱家Lite`、`versionName=1.2.3`、`versionCode=6`、`minSdkVersion=26`（Android 8.0）、`targetSdkVersion=33`、`uses-permission=INTERNET`；`apksigner verify` v2=true、v3=true（v1=false，keytool/aapt2 同版本对齐所致，Android 8+ 不受影响）；APK 大小 66,013 字节，`SHA256=f0e6a7034846afc2a9ec8b2f1323cbf1f63808317b854f5d974f92b76e17c3f3`。
+
+> **1.2.3 (build 6，iOS)** 起过压/过流保护参数（`overVoltageProtect`/`overCurrentProtect` 等）改为只读：实测写入后设备立即回退为关闭，该类计量插座固件仅上报占位值，因此不再生成控制卡片，也不再作为电压/电流读数显示，原始值保留在「设备信息」中可查。
+>
 > 1.2.1 (build 4，Commit `9122e42`，运行 `51892387823`) 修正短信验证码 AES 密钥为官方真实密钥 `CMCCHY1343CLKEBZ`（原版 18 字节非法密钥导致 `InvalidKeyException`），IPA 233,782 字节，`SHA256=7722b183798e8f07db62caf1013f34696bd0a2d95f16311e588f41057f04afac`。
 >
 > 1.2.2 (build 5) 修复控制卡片/定时卡片/设备名称被挤压截断；新增实时电压、电流、功率与本次/累计用电统计及本地持久化的断电记忆；扩展插座/开关参数命名兼容并新增设备列表「仅插座/开关」筛选。
