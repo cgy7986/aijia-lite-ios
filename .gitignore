@@ -1,0 +1,13 @@
+# macOS / Xcode
+.DS_Store
+build/
+DerivedData/
+*.xcuserstate
+xcuserdata/
+Payload/
+*.ipa
+*.app/
+
+# 构建日志
+ios/AiJiaLite/build.log
+ios/AiJiaLite/build_mode.txt

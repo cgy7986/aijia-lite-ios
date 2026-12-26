@@ -1,0 +1,42 @@
+name: Build iOS IPA
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'ios/**'
+      - '.github/workflows/build-ipa.yml'
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Build (target iOS 10.0, fallback patch if Xcode rejects 10.0)
+        working-directory: ios/AiJiaLite
+        run: bash ci_build.sh
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AiJiaLite-unsigned-ipa
+          path: ios/AiJiaLite/AiJiaLite-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: |
+            ios/AiJiaLite/build.log
+            ios/AiJiaLite/build_mode.txt
+          if-no-files-found: ignore
+          retention-days: 14

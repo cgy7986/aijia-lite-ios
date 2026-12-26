@@ -1,0 +1,42 @@
+name: AiJiaLite
+options:
+  bundleIdPrefix: com.lcs
+  deploymentTarget:
+    iOS: "10.0"
+  createIntermediateGroups: true
+  developmentLanguage: zh-Hans
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    IPHONEOS_DEPLOYMENT_TARGET: "10.0"
+    TARGETED_DEVICE_FAMILY: "1"
+    MARKETING_VERSION: "1.1.0"
+    CURRENT_PROJECT_VERSION: "2"
+targets:
+  AiJiaLite:
+    type: application
+    platform: iOS
+    deploymentTarget: "10.0"
+    sources:
+      - path: AiJiaLite
+        excludes:
+          - "Info.plist"
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.lcs.aijialite
+        PRODUCT_NAME: AiJiaLite
+        INFOPLIST_FILE: AiJiaLite/Info.plist
+        IPHONEOS_DEPLOYMENT_TARGET: "10.0"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES: "YES"
+        ENABLE_BITCODE: "NO"
+schemes:
+  AiJiaLite:
+    build:
+      targets:
+        AiJiaLite: all
+    run:
+      config: Debug
+    archive:
+      config: Release
