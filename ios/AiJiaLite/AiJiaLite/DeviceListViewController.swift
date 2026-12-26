@@ -9,6 +9,9 @@ final class DeviceListViewController: UIViewController {
     private let devicesStack = UIStackView()
     private var emptyBox: UIView?
     private var listBox: UIView?
+    private var emptyLabel: UILabel?
+    private var filterBtn: TapButton?
+    private var onlySocketSwitch = false
 
     init(model: AppModel) {
         self.model = model
@@ -63,15 +66,23 @@ final class DeviceListViewController: UIViewController {
             scrollView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
 
-        // 我的设备 + 刷新
+        // 我的设备 + 筛选（全部/仅插座开关） + 刷新
         let myLabel = makeLabel("我的设备", size: 15, bold: true, color: .white)
-        let refreshBtn = makeTextButton("刷新", size: 13, color: UIColor.white.withAlphaComponent(0.9), hPad: 10, vPad: 8)
+        let fBtn = makeTextButton("全部设备", size: 12, color: UIColor.white.withAlphaComponent(0.9), hPad: 8, vPad: 8)
+        fBtn.addTarget(self, action: #selector(tapFilter), for: .touchUpInside)
+        filterBtn = fBtn
+        styleFilterButton(fBtn)
+        let refreshBtn = makeTextButton("刷新", size: 13, color: UIColor.white.withAlphaComponent(0.9), hPad: 8, vPad: 8)
+        refreshBtn.setContentHuggingPriority(UILayoutPriority(999), for: .horizontal)
+        refreshBtn.setContentCompressionResistancePriority(UILayoutPriority(999), for: .horizontal)
         refreshBtn.addTarget(self, action: #selector(tapRefresh), for: .touchUpInside)
-        let row = makeHStack([myLabel, makeSpacer(), refreshBtn], spacing: 0, alignment: .center)
-        let rowBox = padded(row, l: 16, r: 16, t: 8)
+        let row = makeHStack([myLabel, makeSpacer(), fBtn, refreshBtn], spacing: 2, alignment: .center)
+        let rowBox = padded(row, l: 16, r: 10, t: 8)
 
         // 空态
         let empty = makeLabel("暂无设备", size: 14, color: UIColor.white.withAlphaComponent(0.8))
+        empty.numberOfLines = 0
+        emptyLabel = empty
         let eBox = padded(empty, l: 20, r: 16, t: 18, b: 24)
         eBox.isHidden = true
         emptyBox = eBox
@@ -101,9 +112,15 @@ final class DeviceListViewController: UIViewController {
             devicesStack.removeArrangedSubview(v)
             v.removeFromSuperview()
         }
-        let ds = model.devices
+        let all = model.devices
+        let ds = onlySocketSwitch ? all.filter { $0.isSocketOrSwitch } : all
         emptyBox?.isHidden = !ds.isEmpty
         listBox?.isHidden = ds.isEmpty
+        if all.isEmpty {
+            emptyLabel?.text = "暂无设备"
+        } else if ds.isEmpty {
+            emptyLabel?.text = "未找到插座或开关设备，可点右上角切换回「全部设备」"
+        }
         for d in ds {
             let card = DeviceCardView(device: d)
             card.addTarget(self, action: #selector(tapDevice(_:)), for: .touchUpInside)
@@ -111,7 +128,22 @@ final class DeviceListViewController: UIViewController {
         }
     }
 
+    private func styleFilterButton(_ b: UIButton) {
+        let active = onlySocketSwitch
+        b.setTitle(active ? "仅插座/开关" : "全部设备", for: .normal)
+        b.setTitleColor(active ? .white : UIColor.white.withAlphaComponent(0.85), for: .normal)
+        b.titleLabel?.font = font(12, bold: active)
+        b.backgroundColor = active ? UIColor.white.withAlphaComponent(0.28) : .clear
+        b.layer.cornerRadius = 8
+    }
+
     // MARK: - 事件
+
+    @objc private func tapFilter() {
+        onlySocketSwitch = !onlySocketSwitch
+        if let b = filterBtn { styleFilterButton(b) }
+        reload()
+    }
 
     @objc private func tapRefresh() {
         model.refreshDevices()
@@ -141,10 +173,15 @@ final class DeviceCardView: UIControl {
 
         let icon = IconCircleView(iconType: 2, iconColor: C.primary, bgColor: C.iconBlueBg)
 
+        // 允许两行完整显示名称，避免被截断成只剩第一个字
         let name = makeLabel(device.name, size: 17, bold: true, color: C.text)
-        name.lineBreakMode = .byTruncatingTail
-        name.setContentCompressionResistancePriority(UILayoutPriority(250), for: .horizontal)
+        name.numberOfLines = 2
+        name.lineBreakMode = .byCharWrapping
+        name.setContentCompressionResistancePriority(UILayoutPriority(999), for: .horizontal)
+        name.setContentCompressionResistancePriority(UILayoutPriority(999), for: .vertical)
+        name.setContentHuggingPriority(UILayoutPriority(251), for: .horizontal)
         let status = makeLabel(device.isOnline ? "设备在线" : "设备离线", size: 12, color: device.isOnline ? C.green : C.sub)
+        status.setContentCompressionResistancePriority(UILayoutPriority(900), for: .horizontal)
         let texts = makeVStack([name, status], spacing: 2)
 
         let chevron = LineIconView(type: 4, color: C.chevron)

@@ -12,14 +12,19 @@ final class DeviceDetailViewController: UIViewController {
     private var infos: [KV] = []
     private var timers: [TimerTask] = []
     private var loadedParams = false
+    private var electric = ElectricReading()
+    private var usage = PowerUsage()
 
     // 界面
     private let scrollView = UIScrollView()
     private let titleButton = TapButton(type: .custom)
     private let controlsStack = UIStackView()
+    private let usageCard = UsageCardView()
     private let timersStack = UIStackView()
     private var emptyTimerBox: UIView?
     private var timersBox: UIView?
+    private var onlineLabel: UILabel?
+    private var refreshTimer: Timer?
 
     // 弹窗状态
     private var activeModal: ModalView?
@@ -61,7 +66,45 @@ final class DeviceDetailViewController: UIViewController {
         super.viewDidLoad()
         view.backgroundColor = C.bg
         buildUI()
+        usage = PowerUsageStore.shared.load(deviceId: device.id)
+        usageCard.update(electric: nil, usage: usage, online: online, loaded: false)
         reload()
+        startRefreshTimer()
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        startRefreshTimer()
+    }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        stopRefreshTimer()
+    }
+
+    deinit {
+        refreshTimer?.invalidate()
+        refreshTimer = nil
+    }
+
+    override func willMove(toParent parent: UIViewController?) {
+        super.willMove(toParent: parent)
+        if parent == nil { stopRefreshTimer() }
+    }
+
+    private func startRefreshTimer() {
+        guard refreshTimer == nil else { return }
+        // 每 3 秒静默刷新一次，用于电压/电流/功率与功率积分统计
+        refreshTimer = Timer.scheduledTimer(timeInterval: 3.0, target: self, selector: #selector(onRefreshTick), userInfo: nil, repeats: true)
+    }
+
+    private func stopRefreshTimer() {
+        refreshTimer?.invalidate()
+        refreshTimer = nil
+    }
+
+    @objc private func onRefreshTick() {
+        reload(silent: true)
     }
 
     // MARK: - 界面
@@ -119,6 +162,7 @@ final class DeviceDetailViewController: UIViewController {
         ])
         let onlineLabel = makeLabel(online ? "设备在线" : "设备离线", size: 13, color: UIColor.white.withAlphaComponent(0.9))
         onlineLabel.textAlignment = .center
+        self.onlineLabel = onlineLabel
         let hero = makeVStack([heroIcon, onlineLabel], spacing: 6, alignment: .center)
         let heroBox = padded(hero, t: 10, b: 16)
 
@@ -127,6 +171,10 @@ final class DeviceDetailViewController: UIViewController {
         controlsStack.spacing = 10
         controlsStack.translatesAutoresizingMaskIntoConstraints = false
         let controlsBox = padded(controlsStack, t: 0)
+
+        // 用电统计卡片（电压 / 电流 / 功率 / 本次与累计用电）
+        let usageBox = padded(usageCard, t: 14)
+        usageBox.translatesAutoresizingMaskIntoConstraints = false
 
         // 定时与倒计时
         let timerHeader = padded(makeLabel("定时与倒计时", size: 15, bold: true, color: .white), t: 20, b: 8)
@@ -153,7 +201,7 @@ final class DeviceDetailViewController: UIViewController {
         bottomPad.translatesAutoresizingMaskIntoConstraints = false
         bottomPad.heightAnchor.constraint(equalToConstant: 24).isActive = true
 
-        let content = makeVStack([topBar, heroBox, controlsBox, timerHeader, toolRow, eBox, tb, bottomPad], spacing: 0)
+        let content = makeVStack([topBar, heroBox, controlsBox, usageBox, timerHeader, toolRow, eBox, tb, bottomPad], spacing: 0)
         scrollView.addSubview(content)
         NSLayoutConstraint.activate([
             content.topAnchor.constraint(equalTo: scrollView.topAnchor),
@@ -166,17 +214,54 @@ final class DeviceDetailViewController: UIViewController {
 
     // MARK: - 数据加载
 
-    private func reload() {
-        model.fetchDeviceParameters(deviceId: device.id) { [weak self] res in
+    private func reload(silent: Bool = false) {
+        model.fetchDeviceParameters(deviceId: device.id, silent: silent) { [weak self] res in
             guard let self = self else { return }
             if let res = res {
+                let ctrlsChanged = (res.ctrls != self.ctrls)
+                let firstLoad = !self.loadedParams
                 self.ctrls = res.ctrls
                 self.infos = res.infos
+                self.electric = res.electric
                 self.loadedParams = true
-                self.renderControls()
+                self.updateOnline(true)
+
+                // 用电统计：按 deviceId 本地累计（断电记忆）
+                let sw = self.currentSwitchOn()
+                self.usage = PowerUsageStore.shared.record(deviceId: self.device.id, electric: res.electric, switchOn: sw)
+                self.renderUsage()
+
+                if firstLoad || ctrlsChanged {
+                    self.renderControls()
+                }
+                if !silent {
+                    self.refreshTimers()
+                }
+            } else {
+                self.updateOnline(false)
+                PowerUsageStore.shared.markOffline(deviceId: self.device.id)
+                self.renderUsage()
             }
-            self.refreshTimers()
         }
+    }
+
+    private func updateOnline(_ on: Bool) {
+        online = on
+        onlineLabel?.text = on ? "设备在线" : "设备离线"
+    }
+
+    /// 主开关是否处于开启状态（只看插座/开关/电源/灯光类控制项）
+    private func currentSwitchOn() -> Bool? {
+        let sw = ctrls.filter { AijiaAPI.isSwitchLabel($0.label) }
+        if sw.isEmpty { return nil }
+        return sw.contains { $0.value == "1" }
+    }
+
+    private func renderUsage() {
+        usageCard.update(electric: loadedParams ? electric : nil,
+                         usage: usage,
+                         online: online,
+                         loaded: loadedParams)
     }
 
     private func refreshTimers() {
@@ -643,6 +728,7 @@ final class DeviceDetailViewController: UIViewController {
     // MARK: - 返回
 
     @objc private func tapBack() {
+        stopRefreshTimer()
         onBack?()
     }
 }

@@ -21,15 +21,19 @@
 
 > **短信验证码登录修复（1.2.1）**：安卓原版 `aesHex()` 的密钥写成 `"CMc c hY1343CLKEBZ"`（18 字节、含 2 个空格、大小写混杂），不是合法 AES 密钥，导致原版与首版 iOS 都无法发送验证码。经对官方 10.13.0 客户端字符串池核对，真实密钥为 16 字节大写 **`CMCCHY1343CLKEBZ`**；`AES/ECB/PKCS5Padding` + 大写 hex 对 `/login/user/uniAuth/sendSmsCode` 实测返回 `code=1000000`（成功）。iOS 版已改用该密钥，`sendSmsCode` 与 `smsCodeLogin` 共用同一 `phoneNumber` 密文格式。
 
-## 功能范围（与安卓原版对齐）
+## 功能范围（与安卓原版对齐，并在 1.2.2 扩展）
 
 - 账号登录：密码登录（`sha1("fetion.com.cn:" + pwd)` + `md5(pwd)`）、短信验证码登录
-- 设备列表：在线 / 离线状态、刷新、退出登录
-- 开关控制：`switch* / power* / outlet* / relay* / onoff* / plug*` 及值为 `0/1` 的参数，多路开关
-- 童锁：`child_lock` / `childlock`，锁定 / 解锁
+- 设备列表：在线 / 离线状态、刷新、退出登录；新增「全部设备 / 仅插座·开关」筛选，便于在账号下快速找到插座与开关
+- 开关控制：支持更多型号的插座 / 开关参数命名，包括 `outletStatus`、`powerSwitch`、`powerStatus`、`switchStatus`、`switch*`、`relay0..7`、`pwr1/pwr2`、`outlet*`、`onoff*`、`plug*`、`socket*`、值为 `0/1` 的开关量；多路开关自动编号为「开关 1 / 开关 2…」
+- 保护与设置项：`overCurrentProtect` 过流保护、`overVoltageProtect` 过压保护、`overLoad*` 过载保护、`overTemp*/overHeat*` 过温保护、`pwCutMemory` 断电记忆（设备端）、`childrenLock/childLock` 童锁、`signalLight/switch_led/energy` 指示灯
+- 童锁：`child_lock` / `childlock` / `childrenLock`，锁定 / 解锁
+- **实时电压 / 电流 / 功率**：自动识别 `volts`、`voltage*`、`current`、`power`、`watts` 等参数（含 `220.5V`、`0.35A`、`12W` 等带单位写法），详情页「用电统计」卡片显示，每 3 秒静默刷新；无功率字段时用 电压 × 电流 估算
+- **用电量统计与断电记忆**：识别 `powerConsumption`、`electricity*`、`kwh`、`sub_electricity_hour|day|week|month*`（Wh 自动换算 kWh）等累计电量；显示「本次用电」「累计用电」。累计值按设备 ID 保存在本机 `UserDefaults`：设备读数清零 / 回退（断电或插座关闭）时把清零前读数记入历史，重新通电后「累计用电」接着累加；若设备只上报实时功率，则按 3 秒采样做功率积分估算，插座关闭时把本次电量转入累计。App 重启、设备离线重连均不丢失
 - 定时任务：查看、添加（时/分、星期重复、打开/关闭）、启用 / 停用、删除
 - 倒计时：N 分钟后打开或关闭（seconds cron 触发）
 - 设备信息：固件 / 软件版本等只读参数 + 设备 ID，支持重命名
+- 布局修复（1.2.2）：控制卡片名称抗压缩优先级提高到 999 并允许两行按字符换行，不再被右侧按钮挤压成「ov…」「po…」只剩第一个字；定时卡片说明文字与设备列表名称同步加固
 
 ### 与原 Android 版的对应关系
 
@@ -63,13 +67,14 @@ ios/AiJiaLite/
     ├── LoginViewController.swift
     ├── DeviceListViewController.swift     # 含 DeviceCardView
     ├── DeviceDetailViewController.swift   # 开关、定时、倒计时、设备信息弹窗
-    ├── Cards.swift              # ControlCardView / TimerCardView
+    ├── Cards.swift              # ControlCardView / TimerCardView / UsageCardView（用电统计）
     ├── Components.swift         # 输入框、按钮、布局辅助
     ├── ModalView.swift          # 通用居中弹窗（含键盘避让）
     ├── Icons.swift              # LineIconView / IconCircleView（UIBezierPath 绘制）
     ├── AppModel.swift           # 业务逻辑与接口调用（回调式）
-    ├── AijiaAPI.swift           # 网络、MD5/SHA1/AES(CommonCrypto)、Cookie、参数/cron 规则
-    ├── Models.swift             # DeviceItem / ControlItem / KV / TimerTask
+    ├── AijiaAPI.swift           # 网络、MD5/SHA1/AES(CommonCrypto)、Cookie、参数/cron 规则（含电气量识别）
+    ├── PowerUsage.swift         # 用电统计本地持久化（断电记忆 / 功率积分）
+    ├── Models.swift             # DeviceItem / ControlItem / KV / TimerTask / ElectricReading / PowerUsage
     ├── Theme.swift              # 颜色常量（与安卓版 C_* 对应）
     ├── Info.plist
     ├── LaunchScreen.storyboard
@@ -120,7 +125,9 @@ bash ios/AiJiaLite/build_ipa.sh
 2. **短信验证码登录已修复**：安卓原版 `aesHex()` 密钥 `"CMc c hY1343CLKEBZ"` 为 18 字节（含空格、大小写混杂），原版执行即抛 `InvalidKeyException`。本版改用官方真实密钥 `CMCCHY1343CLKEBZ`（16 字节，AES/ECB/PKCS5Padding，大写 hex 输出），已对 `sendSmsCode` 实测返回 `1000000 成功`；验证码错误时接口返回 `104215 短信验证码错误或已失效`。密码登录不受影响。
 3. 未对「验证码登录成功 → 换取 API key」整条链路做真机实测（需真实短信验证码）；代码沿用原版 `JSESSIONID` + `data.passId` + `fetchApiKey` 流程，如返回结构与预期不符请反馈。
 4. **未在真机验证**：登录、设备读取、控制下发、定时任务等行为逻辑与安卓原版接口一致，但实际云端返回与设备固件差异需在真机上实测。
-5. 接口来自对官方 App 的抓包与反编译，官方更新后可能失效；仅限个人学习自用，请勿用于商业或非法用途。
+5. **电气参数名因设备型号而异**：`volts` / `current` / `power` / `powerConsumption` / `outletStatus` / `powerSwitch` / `overCurrentProtect` / `overVoltageProtect` / `pwCutMemory` 等参数名取自和家亲插座（惠桔 X1S、博联 SP5F-CNA、飞利浦 SPB9010W、P8 排插）实测兼容的第三方插件 [yeah586/hejiaqin](https://github.com/yeah586/hejiaqin)，并做了更宽泛的关键字/单位匹配。若某型号使用完全不同的参数名，详情页「设备信息」弹窗可看到全部原始参数，可据此反馈补充映射。
+6. **用电统计为本地统计**：设备上报累计电量时直接采用设备读数；设备只上报实时功率时按 3 秒采样积分估算（仅在打开设备详情页时累计，离线期间不累计），与电表读数可能存在偏差，仅供个人参考。
+7. 接口来自对官方 App 的抓包与反编译，官方更新后可能失效；仅限个人学习自用，请勿用于商业或非法用途。
 
 ## 推送到 GitHub
 

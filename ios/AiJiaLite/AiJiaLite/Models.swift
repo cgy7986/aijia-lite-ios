@@ -41,6 +41,8 @@ struct DeviceItem: Identifiable, Equatable {
     let id: String
     var name: String
     var isOnline: Bool
+    var typeName: String = ""
+    var model: String = ""
 
     init(id: String, name: String, isOnline: Bool) {
         self.id = id
@@ -77,6 +79,29 @@ struct DeviceItem: Identifiable, Equatable {
         }
         if nm.isEmpty { nm = did }
         self.name = nm
+
+        var tn = ""
+        for k in ["typeName", "productName", "categoryName", "mainCategoryName", "deviceTypeName", "productDesc"] {
+            let t = json.str(k)
+            if !t.isEmpty {
+                tn = t
+                break
+            }
+        }
+        self.typeName = tn
+        var md = json.str("model")
+        if md.isEmpty { md = json.str("deviceModel") }
+        if md.isEmpty { md = json.str("productModel") }
+        self.model = md
+    }
+
+    /// 是否可能是插座 / 开关类设备（按名称、类型名、型号中的关键词判断）
+    var isSocketOrSwitch: Bool {
+        let text = (name + " " + typeName + " " + model).lowercased()
+        let keys = ["插座", "开关", "排插", "插排", "转换器", "通断器", "计量", "电表", "插头", "墙壁",
+                    "socket", "switch", "plug", "outlet", "relay", "strip", "breaker", "meter"]
+        for k in keys where text.contains(k) { return true }
+        return false
     }
 }
 
@@ -103,4 +128,56 @@ struct TimerTask: Identifiable {
     let timeText: String
     let desc: String
     let raw: [String: Any]
+}
+
+// MARK: - 电气读数 / 用电统计
+
+/// 从设备参数里解析出的电气量（只读）
+struct ElectricReading: Equatable {
+    var voltage: Double? = nil       // V
+    var current: Double? = nil       // A
+    var power: Double? = nil         // W
+    var energyKwh: Double? = nil     // kWh（设备上报的累计/周期电量）
+
+    var voltageParam: String = ""
+    var currentParam: String = ""
+    var powerParam: String = ""
+    var energyParam: String = ""
+
+    var hasAny: Bool {
+        return voltage != nil || current != nil || power != nil || energyKwh != nil
+    }
+
+    var hasInstant: Bool {
+        return voltage != nil || current != nil || power != nil
+    }
+
+    /// 实时功率：优先用设备上报的功率，没有则用 电压 × 电流 估算
+    var effectivePowerW: Double? {
+        if let p = power { return p }
+        if let v = voltage, let c = current { return v * c }
+        return nil
+    }
+}
+
+/// 单台设备的用电统计（本地持久化，实现断电记忆）
+struct PowerUsage: Equatable {
+    /// 模式：0 无数据 / 1 设备上报累计电量(kWh) / 2 按实时功率积分估算
+    var mode: Int = 0
+    /// 历史累计：已结束的通电周期（含设备读数清零前记住的电量）
+    var historyKwh: Double = 0
+    /// 本次/当前周期用电量
+    var cycleKwh: Double = 0
+    /// 上一次读取到的设备原始读数（kWh）
+    var rawReadingKwh: Double? = nil
+    /// 上一次实时功率（W）
+    var lastPowerW: Double = 0
+    /// 上一次采样时间（Unix 秒）
+    var lastUpdate: Double = 0
+    /// 最近一次检测到读数清零（断电/重启）的时间（Unix 秒）
+    var lastResetAt: Double = 0
+
+    var totalKwh: Double { return historyKwh + cycleKwh }
+    var hasData: Bool { return mode != 0 }
+    var isEstimated: Bool { return mode == 2 }
 }

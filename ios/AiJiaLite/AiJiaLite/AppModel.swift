@@ -283,8 +283,11 @@ final class AppModel {
     // MARK: - 设备参数
 
     /// GET /espapi/v3/cloud/json/family/devices/parameters/get?deviceId=
-    /// 返回 (控制项排序后, 只读参数)
-    func fetchDeviceParameters(deviceId: String, completion: @escaping ((ctrls: [ControlItem], infos: [KV])?) -> Void) {
+    /// 返回 (控制项排序后, 只读参数, 电气读数)
+    /// - silent: true 时不弹出失败提示（用于详情页定时静默刷新）
+    func fetchDeviceParameters(deviceId: String,
+                               silent: Bool = false,
+                               completion: @escaping ((ctrls: [ControlItem], infos: [KV], electric: ElectricReading)?) -> Void) {
         var h = baseHeaders()
         h["API_KEY"] = apiKey
         let url = AijiaAPI.base + "/espapi/v3/cloud/json/family/devices/parameters/get?deviceId=" + deviceId
@@ -292,35 +295,18 @@ final class AppModel {
             guard let self = self else { return }
             switch result {
             case .failure(let e):
-                self.toast("参数读取异常: \(e.localizedDescription)")
+                if !silent { self.toast("参数读取异常: \(e.localizedDescription)") }
                 self.main { completion(nil) }
             case .success(let r):
                 let j = AijiaAPI.json(r.body)
                 guard j.int("resultCode", -1) == 0 else {
-                    self.toast("参数读取失败: \(r.body)")
+                    if !silent { self.toast("参数读取失败: \(r.body)") }
                     self.main { completion(nil) }
                     return
                 }
                 let dev = j.arr("devices").first ?? [:]
-                var ctrls: [ControlItem] = []
-                var infos: [KV] = []
-                for p in dev.arr("parameters") {
-                    let n = p.str("name")
-                    let v = p.str("value")
-                    if n.isEmpty { continue }
-                    if AijiaAPI.isControlParam(n, v) {
-                        ctrls.append(ControlItem(name: n, value: v, label: AijiaAPI.labelFor(n)))
-                    } else {
-                        infos.append(KV(key: n, value: v))
-                    }
-                }
-                ctrls.sort { a, b in
-                    let ra = AijiaAPI.ctrlRank(a.label)
-                    let rb = AijiaAPI.ctrlRank(b.label)
-                    if ra != rb { return ra < rb }
-                    return a.label < b.label
-                }
-                self.main { completion((ctrls, infos)) }
+                let parsed = AijiaAPI.parseParams(dev.arr("parameters"))
+                self.main { completion((parsed.ctrls, parsed.infos, parsed.electric)) }
             }
         }
     }
