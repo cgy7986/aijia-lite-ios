@@ -132,6 +132,14 @@ struct TimerTask: Identifiable {
 
 // MARK: - 电气读数 / 用电统计
 
+/// 参数名识别出的电气量类别
+enum ElectricKind {
+    case voltage
+    case current
+    case power
+    case energy
+}
+
 /// 从设备参数里解析出的电气量（只读）
 struct ElectricReading: Equatable {
     var voltage: Double? = nil       // V
