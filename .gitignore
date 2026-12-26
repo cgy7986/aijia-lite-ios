@@ -25,3 +25,11 @@ AiJiaLite-iOS.zip
 # 官方 APK 分析临时目录（体积大，不提交）
 official_apk/
 cookies_tmp.db
+
+# Android 本地/CI 构建产物
+android/build/
+android/AiJiaLite-android.apk
+android/build.log
+
+# 临时缓存（取证脚本、密钥中间文件、草稿）
+.cache/
