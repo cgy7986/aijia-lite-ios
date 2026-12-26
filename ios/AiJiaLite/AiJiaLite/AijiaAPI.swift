@@ -210,6 +210,9 @@ final class AijiaAPI {
     static func electricKindOf(_ name: String, _ value: String, dedicatedSwitch: Bool) -> (kind: ElectricKind, value: Double, param: String)? {
         let c = compactName(name)
         if c.isEmpty { return nil }
+        // 保护类参数只读：不当作电压/电流/功率读数，避免 overVoltageProtect=0 被误识别为 0V
+        if c.contains("protect") || c.hasPrefix("overcurrent") || c.hasPrefix("overvoltage") || c.hasPrefix("overload")
+            || c.hasPrefix("overtemp") || c.hasPrefix("overheat") { return nil }
         guard let parsed = parseNumber(value) else { return nil }
         let v = parsed.value
         let unit = parsed.unit
@@ -251,8 +254,10 @@ final class AijiaAPI {
         if c == "childlock" || c == "childrenlock" { return true }
         if c == "outletstatus" || c == "powerswitch" || c == "powerstatus" || c == "switchstatus" { return true }
         if c == "signallight" || c == "switched" || c == "pwcutmemory" || c == "powercutmemory" || c == "poweroffmemory" { return true }
-        if c.hasPrefix("overcurrent") || c.hasPrefix("overvoltage") || c.hasPrefix("overload")
-            || c.hasPrefix("overtemp") || c.hasPrefix("overheat") { return true }
+        // 实测这类计量插座只上报 overCurrentProtect / overVoltageProtect 占位参数（或阈值），写入后会被设备回退，不是可切换开关：
+        // 统一归为只读参数（在「设备信息」里仍可见），不再生成控制卡片。
+        if c.contains("protect") || c.hasPrefix("overcurrent") || c.hasPrefix("overvoltage") || c.hasPrefix("overload")
+            || c.hasPrefix("overtemp") || c.hasPrefix("overheat") { return false }
         for pre in ["switch", "outlet", "relay", "onoff", "plug", "socket", "pwr", "light"] where c.hasPrefix(pre) {
             return true
         }
@@ -289,10 +294,6 @@ final class AijiaAPI {
         if c == "switchstatus" || c == "switch" || c == "onoff" || c == "onoffstatus" || c == "switch1" { return "开关" }
         if c == "signallight" || c == "switchled" || c == "led" || c == "energy" { return "指示灯" }
         if c == "pwcutmemory" || c == "powercutmemory" || c == "poweroffmemory" { return "断电记忆" }
-        if c.hasPrefix("overcurrent") { return "过流保护" }
-        if c.hasPrefix("overvoltage") { return "过压保护" }
-        if c.hasPrefix("overload") { return "过载保护" }
-        if c.hasPrefix("overheat") || c.hasPrefix("overtemp") { return "过温保护" }
 
         // 带编号的多路开关/插座：switch_1 / switch1 / relay0 / pwr1 / outletStatus1 / powerSwitch2 ...
         let (base, digits) = splitTrailingDigits(c)
@@ -326,7 +327,6 @@ final class AijiaAPI {
         if label == "开关" || label.hasPrefix("开关") { return 1 }
         if label == "电源" { return 2 }
         if label == "灯光" || label.hasPrefix("灯光") || label == "指示灯" { return 20 }
-        if label.hasSuffix("保护") { return 30 }
         if label == "断电记忆" { return 40 }
         return 50
     }
