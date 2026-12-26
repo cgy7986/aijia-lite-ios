@@ -18,7 +18,7 @@ jobs:
       - name: Install XcodeGen
         run: brew install xcodegen
 
-      - name: Build (target iOS 10.0, fallback patch if Xcode rejects 10.0)
+      - name: Build (target iOS 13.0)
         working-directory: ios/AiJiaLite
         run: bash ci_build.sh
 
@@ -37,6 +37,5 @@ jobs:
           name: build-log
           path: |
             ios/AiJiaLite/build.log
-            ios/AiJiaLite/build_mode.txt
           if-no-files-found: ignore
           retention-days: 14

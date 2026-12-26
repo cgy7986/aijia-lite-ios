@@ -47,13 +47,13 @@ final class DeviceListViewController: UIViewController {
         let headerBox = padded(header, l: 18, r: 10, t: 14, b: 6)
         view.addSubview(headerBox)
         NSLayoutConstraint.activate([
-            headerBox.topAnchor.constraint(equalTo: topLayoutGuide.bottomAnchor),
+            headerBox.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
             headerBox.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             headerBox.trailingAnchor.constraint(equalTo: view.trailingAnchor)
         ])
 
         scrollView.alwaysBounceVertical = true
-        scrollView.automaticallyAdjustsScrollViewInsets = false
+        scrollView.contentInsetAdjustmentBehavior = .never
         scrollView.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(scrollView)
         NSLayoutConstraint.activate([
