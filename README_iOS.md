@@ -126,8 +126,12 @@ bash ios/AiJiaLite/build_ipa.sh
 
 已推送至个人仓库：https://github.com/cgy7986/aijia-lite-ios （`main` 分支：`ios/`、`.github/`、`README_iOS.md`）。
 
-首次云端构建已通过（GitHub Actions、macos-15-intel、Xcode 16.4、iPhoneOS 18.5 SDK），产物校验：
-`CFBundleIdentifier=com.lcs.aijialite`、`CFBundleDisplayName=爱家Lite`、`CFBundleShortVersionString=1.2.0`、`MinimumOSVersion=13.0`、Mach-O `LC_BUILD_VERSION minos=13.0.0`、`arm64`。如需推送其他仓库：
+云端构建已通过（GitHub Actions、macos-15-intel、Xcode 16.4、iPhoneOS 18.5 SDK）。最新 **1.2.1 (build 4)** 产物校验（Commit `9122e42`，对应工作流运行 `51892387823`）：
+`CFBundleIdentifier=com.lcs.aijialite`、`CFBundleDisplayName=爱家Lite`、`CFBundleShortVersionString=1.2.1`、`CFBundleVersion=4`、`MinimumOSVersion=13.0`、Mach-O `LC_BUILD_VERSION minos=13.0.0`、`arm64`；二进制内已包含新密钥字符串 `CMCCHY1343CLKEBZ` 且不再包含旧的非法 18 字节串；IPA 大小 233,782 字节，`SHA256=7722b183798e8f07db62caf1013f34696bd0a2d95f16311e588f41057f04afac`。
+
+> 1.2.0 版因原版短信加密密钥长度为 18 字节，点击「获取验证码」必然报错；1.2.1 改用官方真实密钥 `CMCCHY1343CLKEBZ` 后修复。
+
+如需推送其他仓库：
 
 ```bash
 git remote add origin https://github.com/<你的用户名>/<仓库名>.git
