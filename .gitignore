@@ -11,3 +11,13 @@ Payload/
 # 构建日志
 ios/AiJiaLite/build.log
 ios/AiJiaLite/build_mode.txt
+
+# 本地临时/参考文件
+.workbuddy/
+src_aijia/
+AiJiaLite-iOS.zip
+.gh_device.json
+.gh_token.tmp
+.gh_pw.tmp
+.git-cred.tmp
+.git-cred.err

@@ -1,13 +1,13 @@
-# 爱家Lite iOS（最低 iOS 10.0）
+# 爱家Lite iOS（最低 iOS 13.0）
 
 对开源项目 [qiquhao/aijia-lite](https://github.com/qiquhao/aijia-lite)（安卓版「爱家 Lite」，移动爱家/AndLink 智能插座精简客户端）的 iOS 移植版。
-本版**最低部署目标为 iOS 10.0**，仅保留智能插座核心功能，Bundle ID 独立，可与官方「移动爱家」共存。
+本版**最低部署目标为 iOS 13.0**，仅保留智能插座核心功能，Bundle ID 独立，可与官方「移动爱家」共存。
 
-## 为什么重写为 UIKit
+## 实现方式：UIKit
 
-iOS 10 不支持 SwiftUI（SwiftUI 需要 iOS 13+），因此：
+为兼容 iOS 13 并保持界面与旧设备一致，界面层使用 UIKit（不依赖 SwiftUI / Swift Concurrency）：
 
-| 项目 | 旧版（iOS 15.4.1） | 本版（iOS 10.0） |
+| 项目 | 首版（iOS 15.4.1） | 本版（iOS 13.0） |
 |---|---|---|
 | 界面框架 | SwiftUI（`App`/`View`/`@StateObject`/`.task`） | UIKit（`UIViewController` + `UIStackView` + Auto Layout） |
 | 并发 / 网络 | `async/await`、`URLSession.data(for:)` | `URLSession.dataTask` 回调 + `DispatchQueue.main` |
@@ -15,6 +15,7 @@ iOS 10 不支持 SwiftUI（SwiftUI 需要 iOS 13+），因此：
 | 应用入口 | `@main struct App` | `@UIApplicationMain class AppDelegate` |
 | 启动屏 | `UILaunchScreen`（iOS 14+） | `LaunchScreen.storyboard`（同时保留 `UILaunchScreen`） |
 | 状态栏 | 深色模式 | `preferredStatusBarStyle = .lightContent` |
+| 安全区布局 | — | `safeAreaLayoutGuide` + `contentInsetAdjustmentBehavior = .never` |
 
 接口、加密、参数识别、cron 规则与安卓原版 1:1 保持一致，仅调用方式改为回调式。
 
@@ -51,8 +52,8 @@ cron 格式与原版一致：`0 mm HH ? * 1,2,...,7`（周日为 1，周六为 7
 
 ```
 ios/AiJiaLite/
-├── project.yml                  # XcodeGen 工程定义（Bundle ID com.lcs.aijialite，最低 iOS 10.0）
-├── ci_build.sh                  # 构建脚本（CI 与本地共用，含 10.0 失败时的回退逻辑）
+├── project.yml                  # XcodeGen 工程定义（Bundle ID com.lcs.aijialite，最低 iOS 13.0）
+├── ci_build.sh                  # 构建脚本（CI 与本地共用，单一 iOS 13.0 路径）
 ├── build_ipa.sh                 # macOS 本地一键出包（调用 ci_build.sh）
 └── AiJiaLite/
     ├── AppDelegate.swift        # @UIApplicationMain
@@ -77,17 +78,13 @@ ios/AiJiaLite/
 
 ### 方案 A：GitHub Actions 云端构建（无需 Mac）
 
-1. 把本目录内容（`ios/`、`.github/`、`README_iOS.md`）推到 GitHub 仓库（见下方「推送到 GitHub」）
-2. Actions → **Build iOS IPA** → Run workflow
+1. 把本目录内容（`ios/`、`.github/`、`README_iOS.md`）推到 GitHub 仓库
+2. Actions → **Build iOS IPA** → Run workflow（push `ios/**` 或 `.github/**` 也会自动触发）
 3. 完成后下载 Artifacts：
    - `AiJiaLite-unsigned-ipa` → 解压得到 `AiJiaLite-unsigned.ipa`
-   - `build-log` → 含 `build.log` 与 `build_mode.txt`（查看走了哪条构建路径）
+   - `build-log` → 含 `build.log`（编译日志，失败时用于定位）
 
-**CI 构建策略（`ci_build.sh`）**：现代 Xcode（15/16）对低于其支持下限的部署目标可能报错，因此脚本分两步：
-
-1. 先以 `IPHONEOS_DEPLOYMENT_TARGET=10.0` 直接编译；
-2. 若失败，则回退为 `12.0` 编译，再用 `vtool -arch arm64 -set-build-version 2 10.0 18.0 -replace` 将该 Mach-O 的 `LC_BUILD_VERSION` `minos` 改回 `10.0`，并把 `Info.plist` 的 `MinimumOSVersion` 设为 `10.0`。
-3. `build_mode.txt` 记录实际路径（`10.0` 或 `patched-12.0-to-10.0`）。
+**CI 构建策略（`ci_build.sh`）**：直接以 `IPHONEOS_DEPLOYMENT_TARGET=13.0`、`-sdk iphoneos`、`CODE_SIGNING_ALLOWED=NO` 编译并打包未签名 IPA；脚本用 `vtool -show` 与 `PlistBuddy` 复核构建产物版本，保证不低于 iOS 13.0。
 
 ### 方案 B：macOS 本地构建
 
@@ -97,17 +94,17 @@ bash ios/AiJiaLite/build_ipa.sh
 # 产物：ios/AiJiaLite/AiJiaLite-unsigned.ipa
 ```
 
-## 安装到 iOS 10 设备
+## 安装到 iOS 13 设备
 
 - **Apple ID 自签**：用 Sideloadly / 爱思助手把未签名 IPA 签入设备（免费账号 7 天需重签一次）。
 - **越狱设备**：通过 Filza / 终端把 IPA 解压出的 `Payload/AiJiaLite.app` 放入 `/Applications/` 并 `uicache`（需要 AppSync 或越狱环境支持）。
-- **TrollStore 不适用于 iOS 10**（TrollStore 要求 iOS 14.0–16.6.1 / 17.0），本版请走上面两种方式。
-- 旧版本（iOS 15.4.1 以上）同样可以安装本包，部署目标降低不影响新系统。
+- **TrollStore 不适用于 iOS 13**（TrollStore 要求 iOS 14.0–16.6.1 或 17.0），本版请走上面两种方式；在更高版本系统上可按 TrollStore 方式安装。
+- 新版 iOS（iOS 14 及以上）同样可以安装本包，部署目标降低不影响新系统。
 
-### 设备与架构限制
+### 设备与架构
 
-- 本工程只产出 **arm64**（Xcode 14 起已移除 armv7 支持）。因此可运行的 iOS 10 设备为 **iPhone 5s / 6 / 6s / 7 / SE（第一代）** 等 64 位机型；**iPhone 5 / 5c（armv7，最高 iOS 10.3.4）无法安装**，需要 Xcode 13 及更早工具链另行构建。
-- iOS 10 没有系统内置 Swift 运行时，本工程设置 `ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES=YES`，Swift 标准库会随包嵌入 `Frameworks/`。
+- 本工程只产出 **arm64**：iOS 13 支持的机型全部为 arm64（iPhone 6s / SE 第一代 / 6s Plus / 7 / 7 Plus / 8 / X / XS / XR 及之后所有机型）。
+- iOS 13 已内置 Swift 运行时（iOS 12.2+ 起系统自带），无需在包内嵌入 Swift 标准库。
 
 ## 与官方版共存
 
@@ -117,22 +114,19 @@ bash ios/AiJiaLite/build_ipa.sh
 
 ## 已知限制与风险（如实说明）
 
-1. **未在本机真实编译**：开发环境为 Windows，无 Xcode。已完成 tree-sitter-swift 语法树检查（13 个 Swift 文件 0 语法错误）、YAML / plist / storyboard XML / shell 语法检查、`#selector` 与 `@objc` 方法逐一比对、iOS 11+ API 静态扫描。最终结果以 GitHub Actions 的 `build-log` 为准；若报错把 `build-log` 内容发回即可修复。
+1. **编译以云端构建为准**：开发环境为 Windows，无 Xcode。已完成 tree-sitter-swift 语法树检查、YAML / plist / storyboard XML / shell 语法检查、`#selector` 与 `@objc` 方法逐一比对、iOS 14+ API 静态扫描（已移除 `automaticallyAdjustsScrollViewInsets`、`topLayoutGuide` / `bottomLayoutGuide` 等旧 API）。最终结果以 GitHub Actions 的 `build-log` 为准；若报错把 `build-log` 发回即可修复。
 2. **短信验证码登录在原版密钥下不可用**：安卓原版 `aesHex()` 的密钥字符串 `"CMc c hY1343CLKEBZ"` 实际为 18 字节，不是合法 AES 长度（需 16/24/32）。本移植保持原接口和原密钥，但会抛出可读错误「短信加密密钥长度为 18 字节……」，**密码登录不受影响**。
-3. **iOS 10 运行时兼容性存在不确定性**：若 Xcode 拒绝直接以 10.0 编译，回退路径是用 12.0 编译后把 `minos` 改为 10.0。已确保代码中没有直接调用 iOS 11+ API（未使用 `safeAreaLayoutGuide`、`contentLayoutGuide`、SF Symbols、Swift Concurrency 等），但 Swift 运行时与系统库在 iOS 10 上的实际加载情况取决于 Xcode 工具链，无法在 Windows 上验证；请以真机启动实测为准。
+3. **未在真机验证**：登录、设备读取、控制下发、定时任务等行为逻辑与安卓原版接口一致，但实际云端返回与设备固件差异需在真机上实测。
 4. 接口来自对官方 App 的抓包与反编译，官方更新后可能失效；仅限个人学习自用，请勿用于商业或非法用途。
 
 ## 推送到 GitHub
 
-本机没有 GitHub 凭据（无 `gh`、无 SSH key、无 token），无法在未授权的情况下自动推送。两种方式任选：
+本机已通过 GitHub Actions 流程推送到个人仓库：`main` 分支包含 `ios/`、`.github/`、`README_iOS.md`；如需推送其他仓库：
 
-方式 1（手动）：解压 `AiJiaLite-iOS.zip`，在 GitHub 新建仓库后把 `ios/`、`.github/`、`README_iOS.md` 上传，或：
 ```bash
 git remote add origin https://github.com/<你的用户名>/<仓库名>.git
 git push -u origin main
 ```
-
-方式 2（自动）：提供仓库地址 + 一个具备 `repo` 权限的 GitHub Personal Access Token（或在本机 `git config --global credential.helper store` 里放好凭据），由助手执行推送并触发 Actions。
 
 ## 署名与免责
 
