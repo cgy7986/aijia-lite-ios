@@ -114,14 +114,17 @@ bash ios/AiJiaLite/build_ipa.sh
 
 ## 已知限制与风险（如实说明）
 
-1. **编译以云端构建为准**：开发环境为 Windows，无 Xcode。已完成 tree-sitter-swift 语法树检查、YAML / plist / storyboard XML / shell 语法检查、`#selector` 与 `@objc` 方法逐一比对、iOS 14+ API 静态扫描（已移除 `automaticallyAdjustsScrollViewInsets`、`topLayoutGuide` / `bottomLayoutGuide` 等旧 API）。最终结果以 GitHub Actions 的 `build-log` 为准；若报错把 `build-log` 发回即可修复。
+1. **已在云端编译通过**：本机为 Windows（无 Xcode），工程已通过 GitHub Actions 的 Xcode 16.4 / iPhoneOS 18.5 SDK 编译并产出未签名 IPA，产物 `MinimumOSVersion=13.0`、`LC_BUILD_VERSION minos=13.0.0`、arm64；未签名包需按下文自签后才能安装。
 2. **短信验证码登录在原版密钥下不可用**：安卓原版 `aesHex()` 的密钥字符串 `"CMc c hY1343CLKEBZ"` 实际为 18 字节，不是合法 AES 长度（需 16/24/32）。本移植保持原接口和原密钥，但会抛出可读错误「短信加密密钥长度为 18 字节……」，**密码登录不受影响**。
 3. **未在真机验证**：登录、设备读取、控制下发、定时任务等行为逻辑与安卓原版接口一致，但实际云端返回与设备固件差异需在真机上实测。
 4. 接口来自对官方 App 的抓包与反编译，官方更新后可能失效；仅限个人学习自用，请勿用于商业或非法用途。
 
 ## 推送到 GitHub
 
-本机已通过 GitHub Actions 流程推送到个人仓库：`main` 分支包含 `ios/`、`.github/`、`README_iOS.md`；如需推送其他仓库：
+已推送至个人仓库：https://github.com/cgy7986/aijia-lite-ios （`main` 分支：`ios/`、`.github/`、`README_iOS.md`）。
+
+首次云端构建已通过（GitHub Actions、macos-15-intel、Xcode 16.4、iPhoneOS 18.5 SDK），产物校验：
+`CFBundleIdentifier=com.lcs.aijialite`、`CFBundleDisplayName=爱家Lite`、`CFBundleShortVersionString=1.2.0`、`MinimumOSVersion=13.0`、Mach-O `LC_BUILD_VERSION minos=13.0.0`、`arm64`。如需推送其他仓库：
 
 ```bash
 git remote add origin https://github.com/<你的用户名>/<仓库名>.git
