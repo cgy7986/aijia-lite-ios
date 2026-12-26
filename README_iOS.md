@@ -133,10 +133,12 @@ bash ios/AiJiaLite/build_ipa.sh
 
 已推送至个人仓库：https://github.com/cgy7986/aijia-lite-ios （`main` 分支：`ios/`、`.github/`、`README_iOS.md`）。
 
-云端构建已通过（GitHub Actions、macos-15-intel、Xcode 16.4、iPhoneOS 18.5 SDK）。最新 **1.2.1 (build 4)** 产物校验（Commit `9122e42`，对应工作流运行 `51892387823`）：
-`CFBundleIdentifier=com.lcs.aijialite`、`CFBundleDisplayName=爱家Lite`、`CFBundleShortVersionString=1.2.1`、`CFBundleVersion=4`、`MinimumOSVersion=13.0`、Mach-O `LC_BUILD_VERSION minos=13.0.0`、`arm64`；二进制内已包含新密钥字符串 `CMCCHY1343CLKEBZ` 且不再包含旧的非法 18 字节串；IPA 大小 233,782 字节，`SHA256=7722b183798e8f07db62caf1013f34696bd0a2d95f16311e588f41057f04afac`。
+云端构建已通过（GitHub Actions、macos-15-intel、Xcode 16.4、iPhoneOS 18.5 SDK）。最新 **1.2.2 (build 5)** 产物校验（Commit `b1a0ea0`，对应工作流运行 `51898788588`）：
+`CFBundleIdentifier=com.lcs.aijialite`、`CFBundleDisplayName=爱家Lite`、`CFBundleShortVersionString=1.2.2`、`CFBundleVersion=5`、`MinimumOSVersion=13.0`、Mach-O `LC_BUILD_VERSION minos=13.0.0`、`arm64`；二进制内包含新密钥字符串 `CMCCHY1343CLKEBZ` 与用电统计类 `PowerUsageStore`；IPA 大小 264,990 字节，`SHA256=ab72440db82c61365a393c5923b52ea78db4e6abea5bf29ed6d93dbf844db8d9`。
 
-> 1.2.0 版因原版短信加密密钥长度为 18 字节，点击「获取验证码」必然报错；1.2.1 改用官方真实密钥 `CMCCHY1343CLKEBZ` 后修复。
+> 1.2.1 (build 4，Commit `9122e42`，运行 `51892387823`) 修正短信验证码 AES 密钥为官方真实密钥 `CMCCHY1343CLKEBZ`（原版 18 字节非法密钥导致 `InvalidKeyException`），IPA 233,782 字节，`SHA256=7722b183798e8f07db62caf1013f34696bd0a2d95f16311e588f41057f04afac`。
+>
+> 1.2.2 (build 5) 修复控制卡片/定时卡片/设备名称被挤压截断；新增实时电压、电流、功率与本次/累计用电统计及本地持久化的断电记忆；扩展插座/开关参数命名兼容并新增设备列表「仅插座/开关」筛选。
 
 如需推送其他仓库：
 
