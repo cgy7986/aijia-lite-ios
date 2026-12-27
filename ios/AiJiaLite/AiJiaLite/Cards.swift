@@ -242,7 +242,7 @@ final class UsageCardView: UIView {
         emptyLabel.numberOfLines = 0
         emptyLabel.translatesAutoresizingMaskIntoConstraints = false
 
-        noteLabel.text = "断电记忆：本次与累计用电保存在本机，断电或重新通电后不清零，接着上面统计。"
+        noteLabel.text = "本次用电：每次重新通电后从头统计；累计用电持续累加、不清零。"
         noteLabel.font = font(11)
         noteLabel.textColor = C.sub
         noteLabel.numberOfLines = 0
@@ -365,14 +365,18 @@ final class UsageCardView: UIView {
         if !online && any {
             noteLabel.text = "设备离线：显示本机保存的最后一次用电统计，重新联网后自动继续累计。"
         } else if usage.mode == 2 {
-            noteLabel.text = "断电记忆：设备未上报累计电量，按实时功率估算（仅在打开本页时累计）；累计值保存在本机，断电重启或重新通电后接着统计。"
-        } else if usage.lastResetAt > 0 {
+            noteLabel.text = "功率估算：设备未上报累计电量，按实时功率估算（仅在打开本页时累计）；插座关闭后本次用电并入累计并归零，下次通电重新统计。"
+        } else if usage.mode == 1 && usage.hasSession && usage.sessionStartAt > 0 {
             let df = DateFormatter()
             df.dateFormat = "MM-dd HH:mm"
-            let ts = Date(timeIntervalSince1970: usage.lastResetAt)
-            noteLabel.text = "断电记忆：已于 \(df.string(from: ts)) 记住清零前用电，重新通电后累计继续累加。"
+            let ts = Date(timeIntervalSince1970: usage.sessionStartAt)
+            if usage.lastSwitchOn == 0 {
+                noteLabel.text = "本次用电：最近一次通电（\(df.string(from: ts)) 起）的用电，当前插座已关闭，再次通电后重新统计；累计用电持续累加、不清零。"
+            } else {
+                noteLabel.text = "本次用电：自 \(df.string(from: ts)) 起单独统计（每次重新通电后自动重新起算）；累计用电持续累加、不清零。"
+            }
         } else {
-            noteLabel.text = "断电记忆：本次与累计用电保存在本机，断电或重新通电后不清零，接着上面统计。"
+            noteLabel.text = "本次用电：每次重新通电后从头统计；累计用电持续累加、不清零。"
         }
     }
 }

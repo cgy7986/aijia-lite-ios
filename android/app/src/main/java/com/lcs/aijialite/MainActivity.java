@@ -100,6 +100,8 @@ public class MainActivity extends Activity {
     AijiaRules.ElectricReading curElectric = new AijiaRules.ElectricReading();
     PowerUsage curUsage = new PowerUsage();
     PowerUsageStore usageStore;
+    /** 当前设备最近一次拉取到的定时任务（用于推断 App 关闭期间错过的断电→通电） */
+    volatile JSONArray curTimerTasks = null;
     LinearLayout controlsBox;
     // 用电统计卡片视图（电压 / 电流 / 功率 / 本次与累计用电）
     TextView usageSource, usageV, usageC, usageP, usageCycle, usageTotal, usageEmpty, usageNote;
@@ -1099,8 +1101,9 @@ public class MainActivity extends Activity {
                     if (name != null && !name.isEmpty()) curName = name;
                     loadedParams = true;
                     updateOnline(true);
-                    // 用电统计：按 deviceId 本地累计（断电记忆）
-                    curUsage = usageStore.record(id, parsed.electric, currentSwitchOn());
+                    // 用电统计：按 deviceId 本地累计；本次用电按「最近一次通电」切分，累计用电持续累加
+                    double[] hints = PowerUsageStore.latestHints(curTimerTasks);
+                    curUsage = usageStore.record(id, parsed.electric, currentSwitchOn(), hints);
                     renderUsage();
                     if (firstLoad || ctrlsChanged) renderControls();
                     if (!silent) {
@@ -1134,6 +1137,7 @@ public class MainActivity extends Activity {
                 deviceBox.removeAllViews();
                 curId = id;
                 curName = name;
+                curTimerTasks = null;
 
                 // top bar: back + centered name + info
                 LinearLayout top = new LinearLayout(MainActivity.this);
@@ -1396,7 +1400,7 @@ public class MainActivity extends Activity {
         card.addView(usageEmpty);
 
         usageNote = new TextView(this);
-        usageNote.setText("断电记忆：本次与累计用电保存在本机，断电或重新通电后不清零，接着上面统计。");
+        usageNote.setText("本次用电：每次重新通电后从头统计；累计用电持续累加、不清零。");
         usageNote.setTextSize(11);
         usageNote.setTextColor(C_SUB);
         usageNote.setLineSpacing(dp(2), 1f);
@@ -1544,12 +1548,16 @@ public class MainActivity extends Activity {
                 if (!online && any) {
                     usageNote.setText("设备离线：显示本机保存的最后一次用电统计，重新联网后自动继续累计。");
                 } else if (curUsage != null && curUsage.mode == 2) {
-                    usageNote.setText("断电记忆：设备未上报累计电量，按实时功率估算（仅在打开本页时累计）；累计值保存在本机，断电重启或重新通电后接着统计。");
-                } else if (curUsage != null && curUsage.lastResetAt > 0) {
-                    String ts = new SimpleDateFormat("MM-dd HH:mm", Locale.CHINA).format(new Date((long) (curUsage.lastResetAt * 1000)));
-                    usageNote.setText("断电记忆：已于 " + ts + " 记住清零前用电，重新通电后累计继续累加。");
+                    usageNote.setText("功率估算：设备未上报累计电量，按实时功率估算（仅在打开本页时累计）；插座关闭后本次用电并入累计并归零，下次通电重新统计。");
+                } else if (curUsage != null && curUsage.mode == 1 && curUsage.hasSession && curUsage.sessionStartAt > 0) {
+                    String ts = new SimpleDateFormat("MM-dd HH:mm", Locale.CHINA).format(new Date((long) (curUsage.sessionStartAt * 1000)));
+                    if (curUsage.lastSwitchOn == 0) {
+                        usageNote.setText("本次用电：最近一次通电（" + ts + " 起）的用电，当前插座已关闭，再次通电后重新统计；累计用电持续累加、不清零。");
+                    } else {
+                        usageNote.setText("本次用电：自 " + ts + " 起单独统计（每次重新通电后自动重新起算）；累计用电持续累加、不清零。");
+                    }
                 } else {
-                    usageNote.setText("断电记忆：本次与累计用电保存在本机，断电或重新通电后不清零，接着上面统计。");
+                    usageNote.setText("本次用电：每次重新通电后从头统计；累计用电持续累加、不清零。");
                 }
             }
         });
@@ -1743,6 +1751,7 @@ public class MainActivity extends Activity {
 
     void renderTimers(final String id, final String switchName, final JSONArray tasks) {
         if (timerBox == null) return;
+        curTimerTasks = tasks;
         timerBox.removeAllViews();
         if (tasks == null || tasks.length() == 0) {
             TextView tv = new TextView(this);

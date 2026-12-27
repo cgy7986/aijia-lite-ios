@@ -226,9 +226,10 @@ final class DeviceDetailViewController: UIViewController {
                 self.loadedParams = true
                 self.updateOnline(true)
 
-                // 用电统计：按 deviceId 本地累计（断电记忆）
+                // 用电统计：按 deviceId 本地累计；本次用电按「最近一次通电」切分，累计用电持续累加
                 let sw = self.currentSwitchOn()
-                self.usage = PowerUsageStore.shared.record(deviceId: self.device.id, electric: res.electric, switchOn: sw)
+                let hints = PowerSchedule.latestHints(timers: self.timers)
+                self.usage = PowerUsageStore.shared.record(deviceId: self.device.id, electric: res.electric, switchOn: sw, hints: hints)
                 self.renderUsage()
 
                 if firstLoad || ctrlsChanged {

@@ -172,20 +172,34 @@ struct ElectricReading: Equatable {
 struct PowerUsage: Equatable {
     /// 模式：0 无数据 / 1 设备上报累计电量(kWh) / 2 按实时功率积分估算
     var mode: Int = 0
-    /// 历史累计：已结束的通电周期（含设备读数清零前记住的电量）
+    /// 历史累计：设备计量清零前记住的电量（模式 1）/ 已结束的通电周期（模式 2）
     var historyKwh: Double = 0
-    /// 本次/当前周期用电量
+    /// 本次/当前通电周期用电量（模式 1 = 当前读数 − sessionBaseKwh；模式 2 = 功率积分）
     var cycleKwh: Double = 0
     /// 上一次读取到的设备原始读数（kWh）
     var rawReadingKwh: Double? = nil
+    /// 当前通电周期的起点读数（最近一次重新通电/计量清零时刻的设备原始读数）
+    var sessionBaseKwh: Double = 0
+    /// 是否已建立周期起点（用于识别旧版本数据迁移）
+    var hasSession: Bool = false
+    /// 最近一次重新通电（本次周期开始）的时间（Unix 秒）
+    var sessionStartAt: Double = 0
+    /// 上一次看到的开关状态：-1 未知 / 0 关闭 / 1 开启
+    var lastSwitchOn: Int = -1
     /// 上一次实时功率（W）
     var lastPowerW: Double = 0
+    /// 平滑后的平均功率（W），用于补算 App 关闭期间消耗的电量
+    var avgPowerW: Double = 0
     /// 上一次采样时间（Unix 秒）
     var lastUpdate: Double = 0
-    /// 最近一次检测到读数清零（断电/重启）的时间（Unix 秒）
+    /// 最近一次检测到周期重置（读数清零 / 重新通电）的时间（Unix 秒）
     var lastResetAt: Double = 0
 
-    var totalKwh: Double { return historyKwh + cycleKwh }
+    /// 累计用电：模式 1 = 历史累计 + 设备当前累计读数（持续累加、不清零）；模式 2 = 历史 + 本次
+    var totalKwh: Double {
+        if mode == 1 { return historyKwh + (rawReadingKwh ?? 0) }
+        return historyKwh + cycleKwh
+    }
     var hasData: Bool { return mode != 0 }
     var isEstimated: Bool { return mode == 2 }
 }
