@@ -30,7 +30,12 @@
 - **保护类参数（1.2.3 起只读）**：`overVoltageProtect` 过压保护、`overCurrentProtect` 过流保护、`overLoad*` 过载保护、`overTemp*/overHeat*` 过温保护在计量插座固件上只是占位/只读参数（写入后设备立刻回退为关闭，无法真正开启），因此不再生成控制卡片，也不再被当作电压 / 电流读数参与显示；原始数值仍可在「设备信息」弹窗中查看核对
 - 童锁：`child_lock` / `childlock` / `childrenLock`，锁定 / 解锁
 - **实时电压 / 电流 / 功率**：自动识别 `volts`、`voltage*`、`current`、`power`、`watts` 等参数（含 `220.5V`、`0.35A`、`12W` 等带单位写法），详情页「用电统计」卡片显示，每 3 秒静默刷新；无功率字段时用 电压 × 电流 估算
-- **用电量统计与断电记忆**：识别 `powerConsumption`、`electricity*`、`kwh`、`sub_electricity_hour|day|week|month*`（Wh 自动换算 kWh）等累计电量；显示「本次用电」「累计用电」。累计值按设备 ID 保存在本机 `UserDefaults`：设备读数清零 / 回退（断电或插座关闭）时把清零前读数记入历史，重新通电后「累计用电」接着累加；若设备只上报实时功率，则按 3 秒采样做功率积分估算，插座关闭时把本次电量转入累计。App 重启、设备离线重连均不丢失
+- **用电量统计与断电记忆（1.2.4 起区分「本次」与「累计」）**：识别 `powerConsumption`、`electricity*`、`kwh`、`sub_electricity_hour|day|week|month*`（Wh 自动换算 kWh）等设备累计电量；显示「本次用电」「累计用电」，按设备 ID 持久化在本机 `UserDefaults` / `SharedPreferences`：
+  - **累计用电**：设备计量读数本身持续累加、不清零（`historyKwh + 当前设备读数`）；设备读数回退 / 清零时，把清零前读数记入 `historyKwh`，累计不丢。
+  - **本次用电**：`当前读数 − 最近一次重新通电时刻的读数`。以下三种情况自动开启新周期（本次归零、重新起算）：① 观察到开关「关 → 开」；② 设备读数回退（整机断电重启致计量清零）；③ App 关闭期间错过断电→通电时，按设备的定时任务（如 00:10 关、06:50 开）推算上次断电/通电时刻，并用平均功率估算断电期间的电量补到基数，使本次只统计最近一次通电之后的用电。
+  - 旧版本数据自动迁移：升级后以当前读数作为起点，本次从 0 起重新统计，累计保留历史。
+  - 若设备只上报实时功率（无累计电量参数），仍按 3 秒采样做功率积分估算；插座关闭时把本次电量并入累计并归零。
+  - App 重启、设备离线重连均不丢失；详情页提示文案会显示本次周期的起始时间（如「本次用电：自 12-27 06:50 起单独统计」）。
 - 定时任务：查看、添加（时/分、星期重复、打开/关闭）、启用 / 停用、删除
 - 倒计时：N 分钟后打开或关闭（seconds cron 触发）
 - 设备信息：固件 / 软件版本等只读参数 + 设备 ID，支持重命名
@@ -57,7 +62,7 @@ cron 格式与原版一致：`0 mm HH ? * 1,2,...,7`（周日为 1，周六为 7
 
 ## 安卓版（Android 8.0+，与 iOS 同仓库）
 
-安卓版与 iOS 1.2.3 功能、界面一致，纯 Java + Android 平台 API 实现（`android.jar` + `org.json`，零第三方依赖、无 Gradle/AGP），用 `aapt2` + `javac` + `d8` + `zipalign` + `apksigner` 脚本化构建。
+安卓版与 iOS 1.2.4 功能、界面一致，纯 Java + Android 平台 API 实现（`android.jar` + `org.json`，零第三方依赖、无 Gradle/AGP），用 `aapt2` + `javac` + `d8` + `zipalign` + `apksigner` 脚本化构建。
 
 | 项目 | 值 |
 |---|---|
@@ -65,16 +70,16 @@ cron 格式与原版一致：`0 mm HH ? * 1,2,...,7`（周日为 1，周六为 7
 | 应用名 | 爱家Lite |
 | 最低系统 | Android 8.0（API 26），向上兼容更高版本 |
 | targetSdk | 33 |
-| 版本 | 1.2.3（versionCode 6） |
+| 版本 | 1.2.4（versionCode 7） |
 | 签名 | 自签名 keystore `android/aijialite.p12`（PKCS12，RSA 2048，alias `aijialite`，store/key 密码 `aijialite`） |
 | 产物 | `AiJiaLite-android.apk`（GitHub Actions artifact `AiJiaLite-android-apk`） |
 
-### 功能对照（与 iOS 1.2.3 一致）
+### 功能对照（与 iOS 1.2.4 一致）
 
 - 登录：密码登录 + 短信验证码登录（同一修复后的 AES 密钥 `CMCCHY1343CLKEBZ`）
 - 设备列表：在线 / 离线状态、刷新、退出登录、「全部设备 / 仅插座·开关」筛选，名称两行显示不截断
 - 开关控制：同 iOS 的参数识别规则（`outletStatus`、`powerSwitch`、`switch*`、`relay0..7`、多路自动编号等），控制失败自动回滚按钮状态
-- 用电统计卡片：电压 / 电流 / 功率实时读数 + 本次 / 累计用电；设备计量优先，仅功率时按 3 秒采样积分估算；本机 `SharedPreferences` 持久化断电记忆，App 重启 / 设备离线重连继续累计
+- 用电统计卡片：电压 / 电流 / 功率实时读数 + 本次 / 累计用电；1.2.4 起「本次用电」按最近一次重新通电重新起算（关→开、计量清零、App 关闭期间由定时任务 cron 推断断电/通电时刻），「累计用电」持续累加不清零；设备计量优先，仅功率时按 3 秒采样积分估算；本机 `SharedPreferences` 持久化断电记忆，App 重启 / 设备离线重连继续累计
 - 保护类参数只读：过压 / 过流 / 过载 / 过温不生成控制卡片，保留在「设备信息」弹窗
 - 定时任务（查看 / 添加 / 启停 / 删除）与倒计时、设备重命名
 - 详情页每 3 秒静默刷新，`onPause` 暂停、`onResume` 恢复；「设备信息」弹窗显示全部原始参数
@@ -92,7 +97,7 @@ android/
     └── java/com/lcs/aijialite/
         ├── MainActivity.java           # 界面、网络、登录、定时、用电卡片渲染
         ├── AijiaRules.java             # 参数识别 / 控制项判定 / 排序 / 电气量解析（对齐 iOS AijiaAPI）
-        └── PowerUsage.java             # 用电统计本地持久化与积分估算（对齐 iOS PowerUsageStore）
+        └── PowerUsage.java             # 用电统计本地持久化（本次/累计切分 + 定时任务 cron 推断，对齐 iOS PowerUsageStore）
 ```
 
 ### 构建与安装
@@ -121,7 +126,7 @@ ios/AiJiaLite/
     ├── Icons.swift              # LineIconView / IconCircleView（UIBezierPath 绘制）
     ├── AppModel.swift           # 业务逻辑与接口调用（回调式）
     ├── AijiaAPI.swift           # 网络、MD5/SHA1/AES(CommonCrypto)、Cookie、参数/cron 规则（含电气量识别）
-    ├── PowerUsage.swift         # 用电统计本地持久化（断电记忆 / 功率积分）
+    ├── PowerUsage.swift         # 用电统计本地持久化（本次/累计切分、开关状态、定时任务 cron 推断）
     ├── Models.swift             # DeviceItem / ControlItem / KV / TimerTask / ElectricReading / PowerUsage
     ├── Theme.swift              # 颜色常量（与安卓版 C_* 对应）
     ├── Info.plist
@@ -174,7 +179,7 @@ bash ios/AiJiaLite/build_ipa.sh
 3. 未对「验证码登录成功 → 换取 API key」整条链路做真机实测（需真实短信验证码）；代码沿用原版 `JSESSIONID` + `data.passId` + `fetchApiKey` 流程，如返回结构与预期不符请反馈。
 4. **未在真机验证**：登录、设备读取、控制下发、定时任务等行为逻辑与安卓原版接口一致，但实际云端返回与设备固件差异需在真机上实测。
 5. **电气参数名因设备型号而异**：`volts` / `current` / `power` / `powerConsumption` / `outletStatus` / `powerSwitch` / `overCurrentProtect` / `overVoltageProtect` / `pwCutMemory` 等参数名取自和家亲插座（惠桔 X1S、博联 SP5F-CNA、飞利浦 SPB9010W、P8 排插）实测兼容的第三方插件 [yeah586/hejiaqin](https://github.com/yeah586/hejiaqin)，并做了更宽泛的关键字/单位匹配。若某型号使用完全不同的参数名，详情页「设备信息」弹窗可看到全部原始参数，可据此反馈补充映射。
-6. **用电统计为本地统计**：设备上报累计电量时直接采用设备读数；设备只上报实时功率时按 3 秒采样积分估算（仅在打开设备详情页时累计，离线期间不累计），与电表读数可能存在偏差，仅供个人参考。
+6. **用电统计为本地统计（1.2.4 语义）**：设备只上报一个持续累加的累计读数（`powerConsumption`）。「累计用电」= 历史清零前电量 + 设备当前读数，持续累加不清零；「本次用电」= 当前读数 − 最近一次重新通电时刻的读数，重新通电后重新起算。切分精度取决于触发条件：① App 在前台观察到开关「关→开」时最准确；② 设备整机断电导致计量读数回退时按回退点切分；③ App 关闭期间错过断电→通电时，按设备上启用中的定时任务 cron（例如 00:10 关 / 06:50 开）推算最近一次通电时刻，并以平滑平均功率估算断电期间消耗补到基数——若设备断电期间实际负载波动大，或该次断电/通电并非由定时任务产生（无定时任务可推断），则本次用电的起点与真实值会有偏差，需要 App 至少观察到一次关→开或读数回退来校准。设备只上报实时功率时按 3 秒采样积分估算（仅在打开设备详情页时累计，离线期间不累计），与电表读数可能存在偏差，仅供个人参考。旧版本升级后本次从 0 起算、累计保留。
 7. 接口来自对官方 App 的抓包与反编译，官方更新后可能失效；仅限个人学习自用，请勿用于商业或非法用途。
 8. **过压 / 过流保护无法真正开启（1.2.3 结论）**：实测该类计量插座（惠桔 X1S 等）固件虽上报 `overVoltageProtect` / `overCurrentProtect` 参数，但对这两个参数的写入会被设备立即回退为关闭（原版 App 与本 App 均如此）；查阅第三方插件 [yeah586/hejiaqin](https://github.com/yeah586/hejiaqin) 源码也仅对博联 `SP5F-CNA` 开放这两个实体（X1S 等型号不含）。因此 1.2.3 起不再把这两个参数作为可切换的控制卡片，也不再将其数值当作电压/电流读数；原始值可在「设备信息」中查看。未从 AndLink 官方文档获得条款级确认，结论基于第三方实现与实测行为。
 
@@ -182,13 +187,15 @@ bash ios/AiJiaLite/build_ipa.sh
 
 已推送至个人仓库：https://github.com/cgy7986/aijia-lite-ios （`main` 分支：`ios/`、`android/`、`.github/`、`README_iOS.md`）。
 
-云端构建已通过（GitHub Actions、macos-15-intel、Xcode 16.4、iPhoneOS 18.5 SDK）。最新 **1.2.3 (build 6)** 产物校验（Commit `8fd8b08`，对应工作流运行 `51905325950`）：
-`CFBundleIdentifier=com.lcs.aijialite`、`CFBundleDisplayName=爱家Lite`、`CFBundleShortVersionString=1.2.3`、`CFBundleVersion=6`、`MinimumOSVersion=13.0`、Mach-O `LC_BUILD_VERSION minos=13.0.0`、`arm64`；二进制内包含 AES 密钥字符串 `CMCCHY1343CLKEBZ` 与用电统计类 `PowerUsageStore`；IPA 大小 264,686 字节，`SHA256=f51bb785b54b30dde1ba7ea71250a4e3dcf80b98a617e7a289a15278b7564f84`。
+云端构建已通过（GitHub Actions、macos-15-intel、Xcode 16.4、iPhoneOS 18.5 SDK）。最新 **1.2.4 (build 7)** 产物校验（Commit `4a6a503`，对应工作流运行 `52058229244`）：
+`CFBundleIdentifier=com.lcs.aijialite`、`CFBundleDisplayName=爱家Lite`、`CFBundleShortVersionString=1.2.4`、`CFBundleVersion=7`、`MinimumOSVersion=13.0`、Mach-O `LC_BUILD_VERSION minos=13.0.0`（SDK 18.5.0）、`arm64`；二进制内包含 AES 密钥字符串 `CMCCHY1343CLKEBZ` 及用电统计相关符号 `PowerUsageStore`、`PowerSchedule`、`sessionBaseKwh`、`latestHints`、`prevFireTime`、`avgPowerW`、`lastSwitchOn`；无签名痕迹（未签名包）；IPA 大小 269,648 字节，`SHA256=5101d66013f388cd41f4cb850c6126a533db2dc1b97a7cec8f9c7200d34e0361`。
 
-安卓版 **1.2.3 (versionCode 6)** 产物校验（Commit `8fd8b08`，工作流 `Build Android APK`，运行 `51905326011`）：
-`package=com.lcs.aijialite`、`application-label=爱家Lite`、`versionName=1.2.3`、`versionCode=6`、`minSdkVersion=26`（Android 8.0）、`targetSdkVersion=33`、`uses-permission=INTERNET`；`apksigner verify` v2=true、v3=true（v1=false，keytool/aapt2 同版本对齐所致，Android 8+ 不受影响）；APK 大小 66,013 字节，`SHA256=f0e6a7034846afc2a9ec8b2f1323cbf1f63808317b854f5d974f92b76e17c3f3`。
+安卓版 **1.2.4 (versionCode 7)** 产物校验（Commit `4a6a503`，工作流 `Build Android APK`，运行 `52058229289`）：
+`package=com.lcs.aijialite`、`application-label=爱家Lite`、`versionName=1.2.4`、`versionCode=7`、`minSdkVersion=26`（Android 8.0）、`targetSdkVersion=33`、`uses-permission=INTERNET`；`apksigner verify` v2=true、v3=true（v1=false，Android 8+ 不受影响）；dex 内含 `PowerUsageStore`、`latestHints`、`prevFireTime`、`sessionBaseKwh`、`avgPowerW`、`lastSwitchOn`；APK 大小 66,013 字节，`SHA256=7aad72d55f6db2fefe7f1982720ce1a10530b48330e0df429c52a7b5ba56f072`。
 
-> **1.2.3 (build 6，iOS)** 起过压/过流保护参数（`overVoltageProtect`/`overCurrentProtect` 等）改为只读：实测写入后设备立即回退为关闭，该类计量插座固件仅上报占位值，因此不再生成控制卡片，也不再作为电压/电流读数显示，原始值保留在「设备信息」中可查。
+> **1.2.4 (build 7 / versionCode 7)** 修复「本次用电」与「累计用电」永远相同的问题：设备仅上报一个持续累加的计量读数，旧版把该读数同时当作本次与累计；现改为累计 = 历史 + 设备读数（持续累加不清零），本次 = 当前读数 − 最近一次重新通电时刻读数（关→开、计量读数回退、App 关闭期间按定时任务 cron 推断通电时刻三种触发重算，断电期间用平均功率补算基数），旧数据升级后本次从 0 起算。
+>
+> **1.2.3 (build 6，iOS)** 起过压/过流保护参数（`overVoltageProtect`/`overCurrentProtect` 等）改为只读：实测写入后设备立即回退为关闭，该类计量插座固件仅上报占位值，因此不再生成控制卡片，也不再作为电压/电流读数显示，原始值保留在「设备信息」中可查。iOS 1.2.3 (build 6) 产物（运行 `51905325950`）：IPA 264,686 字节，`SHA256=f51bb785b54b30dde1ba7ea71250a4e3dcf80b98a617e7a289a15278b7564f84`；安卓 1.2.3 (versionCode 6)（运行 `51905326011`）：APK 66,013 字节，`SHA256=f0e6a7034846afc2a9ec8b2f1323cbf1f63808317b854f5d974f92b76e17c3f3`。
 >
 > 1.2.1 (build 4，Commit `9122e42`，运行 `51892387823`) 修正短信验证码 AES 密钥为官方真实密钥 `CMCCHY1343CLKEBZ`（原版 18 字节非法密钥导致 `InvalidKeyException`），IPA 233,782 字节，`SHA256=7722b183798e8f07db62caf1013f34696bd0a2d95f16311e588f41057f04afac`。
 >
